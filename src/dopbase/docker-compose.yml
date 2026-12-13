@@ -1,0 +1,244 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Dopbase 0.2.4 is a small
+    # self-hosted secrets manager
+    # in one container on your
+    # TerraMaster NAS: keep .env
+    # secrets grouped by project
+    # and environment, encrypted
+    # at rest, and hand them to
+    # apps and AI coding agents
+    # only within the grants you
+    # give each token. The Admin
+    # UI is at http://<NAS>:19046/
+    # and the same executable
+    # serves the REST API the
+    # Dopbase CLI talks to.
+    # Packaged unmodified from the
+    # upstream author's official
+    # Docker Hub image
+    # dopbase/dopbase:0.2.4,
+    # version-pinned for amd64 and
+    # arm64 (verified from the
+    # Docker Hub API), not latest.
+    # One process with an embedded
+    # SQLite database; no external
+    # database or frontend is
+    # needed. Licence: Apache-2.0
+    # (upstream LICENSE bundled
+    # verbatim as
+    # upstream-LICENSE.txt).
+    # Dopbase is a project of the
+    # Dopbase authors and the name
+    # is not used to endorse this
+    # package. It is young
+    # software (0.2.x) and has not
+    # had an independent security
+    # audit, so keep your own
+    # backups of anything critical.
+    image: dopbase/dopbase:0.2.4
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # One mount: the app data
+    # folder's data/ is /data in
+    # the container. It holds the
+    # SQLite database (projects,
+    # environments, encrypted
+    # secret values, accounts and
+    # the audit log), the master
+    # key file master.key,
+    # configuration, plus, before
+    # you collect it,
+    # ROOT_PASSWORD.txt (mode 600)
+    # and the empty marker
+    # .root-issued. Privacy and
+    # safety: anyone who has both
+    # the database and the master
+    # key can decrypt every value,
+    # and both live in this one
+    # folder, so treat the folder
+    # and every backup of it as
+    # the secrets themselves and
+    # keep copies private and
+    # encrypted. Deleting the app
+    # data folder deletes the
+    # database and the master key
+    # together. Use a local disk,
+    # not an SMB/NFS share (SQLite
+    # locking), and run one server
+    # per data folder.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # Admin UI and API:
+    # http://<NAS>:19046/ (8840
+    # inside the container). Plain
+    # HTTP, one published port.
+    # Authentication: sign-in is
+    # required and no fixed,
+    # default or demo credential
+    # is packaged. Upstream would
+    # print a generated root
+    # password or a one-time setup
+    # link once to the container
+    # log; this package instead
+    # runs upstream's offline
+    # setup before the server
+    # first starts and writes the
+    # generated password to
+    # data/ROOT_PASSWORD.txt in
+    # the app data folder (mode
+    # 600, never printed to the
+    # log). Read it with the TOS
+    # file manager, sign in at
+    # http://<NAS>:19046/ as
+    # root@dopbase.com (a sign-in
+    # name only; no mail is sent),
+    # change the password under
+    # Account, store it safely,
+    # then delete that file. The
+    # marker file stops setup
+    # running again on later
+    # starts. If the password is
+    # lost, stop the app, delete
+    # data/.root-issued with the
+    # file manager and start it
+    # again: a one-time recovery
+    # passcode is written to
+    # data/ROOT_RECOVERY.txt (mode
+    # 600, valid 10 minutes, never
+    # logged); open the /launch
+    # path it gives on this port,
+    # set a new password, then
+    # delete that file. Anyone who
+    # can write the app data
+    # folder can already read the
+    # master key, so protect that
+    # folder accordingly. This is
+    # a secrets manager on plain
+    # HTTP: keep port 19046 on a
+    # trusted LAN only, reach it
+    # from outside through a VPN
+    # or an HTTPS reverse proxy,
+    # and never expose it directly
+    # to the internet.
+    ports:
+      - "19046:8840"
+    # No secret is written in this
+    # file: the root password is
+    # generated into the app data
+    # folder (see the entrypoint
+    # below) and only its hash is
+    # kept in the database.
+    # Error reporting is off:
+    # upstream defaults
+    # DOPBASE_ERROR_REPORTING to
+    # true, which sends server and
+    # Admin UI errors, traces and
+    # logs to Dopbase's Sentry;
+    # this package sets it to
+    # false, and the startup
+    # banner then shows no
+    # Reporting line. The update
+    # check, single sign-on,
+    # people management (RBAC) and
+    # the API docs are also pinned
+    # off as packaged, so no
+    # outside identity provider is
+    # contacted. Third-party API
+    # disclosure is in the
+    # comments at the end of this
+    # service.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - DOPBASE_ERROR_REPORTING=false
+      - DOPBASE_UPDATE_CHECK=false
+      - DOPBASE_SSO=false
+      - DOPBASE_RBAC=false
+      - DOPBASE_DOCS=false
+      - DOPBASE_WEB_UI=true
+    # Runs as the unprivileged
+    # user 10001:10001 (the
+    # image's dopbase user) from
+    # the first process; no root
+    # phase and no capability is
+    # requested. Everything
+    # Dopbase writes is inside
+    # /data, and it listens on the
+    # unprivileged port 8840, so
+    # no root operation is needed.
+    # The app data folder must be
+    # writable by uid/gid 10001;
+    # the container does not
+    # change ownership at startup.
+    # No privileged mode, host
+    # networking or devices are
+    # used.
+    user: "10001:10001"
+    # The wrapper runs upstream's
+    # offline setup only when the
+    # marker file is missing and
+    # no database exists yet,
+    # writes the generated root
+    # password to ROOT_PASSWORD.txt
+    # (mode 600) without printing
+    # it to the log, and touches
+    # the marker so later starts
+    # set up nothing. Because the
+    # instance is then already
+    # initialized, upstream's own
+    # first-run password or setup
+    # link never reaches the log.
+    # If the marker is missing but
+    # a database already exists
+    # (the recovery path above),
+    # it starts the server, mints
+    # a one-time passcode into
+    # ROOT_RECOVERY.txt (mode 600,
+    # 10 minutes, not logged),
+    # touches the marker and keeps
+    # serving that same server.
+    entrypoint: ["sh", "-c", "mkdir -p /data; if [ ! -e /data/.root-issued ]; then if [ -e /data/dopbase.db ]; then dopbase server start & pid=$!; trap 'kill -TERM $pid; wait $pid; exit 0' TERM INT; i=0; code=\"\"; while [ $i -lt 30 ] && [ -z \"$code\" ]; do if out=$(dopbase --json admin passcode root@dopbase.com --ttl 600 2>/dev/null); then code=$(printf '%s' \"$out\" | sed -n 's/.*\"passcode\": *\"\\([^\"]*\\)\".*/\\1/p'); fi; [ -n \"$code\" ] || sleep 1; i=$((i+1)); done; if [ -n \"$code\" ]; then umask 077; printf 'email: root@dopbase.com\\npasscode: %s\\npath: /launch#identity=root%%40dopbase.com&passcode=%s\\n' \"$code\" \"$code\" > /data/ROOT_RECOVERY.txt; chmod 600 /data/ROOT_RECOVERY.txt; fi; touch /data/.root-issued; wait $pid; exit $?; else out=$(dopbase --json server setup --email root@dopbase.com) || exit 1; pw=$(printf '%s' \"$out\" | sed -n 's/.*\"password\": *\"\\([^\"]*\\)\".*/\\1/p'); [ -n \"$pw\" ] || exit 1; umask 077; printf 'email: root@dopbase.com\\npassword: %s\\n' \"$pw\" > /data/ROOT_PASSWORD.txt; chmod 600 /data/ROOT_PASSWORD.txt; touch /data/.root-issued; fi; fi; exec dopbase server start"]
+    # Real probe, the same one
+    # upstream's own Compose
+    # example declares:
+    # /api/v1/health answers 200
+    # with the product, version
+    # and status once the server
+    # is up. It only talks to
+    # 127.0.0.1 inside the
+    # container.
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:8840/api/v1/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    # Third-party API disclosure:
+    # as packaged Dopbase sends
+    # no error reports, telemetry
+    # or analytics and makes no
+    # update check: error
+    # reporting to Dopbase's
+    # Sentry is switched off with
+    # DOPBASE_ERROR_REPORTING=false
+    # (upstream's default is on),
+    # and single sign-on and
+    # people management are off,
+    # so no identity provider is
+    # contacted. It contacts
+    # outside systems only for
+    # things you set up yourself,
+    # such as a client or AI agent
+    # token you issue connecting
+    # in to this server; secret
+    # values are stored encrypted
+    # in the app data folder and
+    # are not sent anywhere by
+    # this package.
+
+x-app-meta:
+  web:
+    port: 19046
+    protocol: http
